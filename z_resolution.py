@@ -54,16 +54,16 @@ def est_transferred_energy(interaction):
 
     return e_trans
 
-def est_hadronic_energy(reco_interaction, truth_interaction):
-    '''
-    We're going to fude the reco here a bit to get an upper bound on how well we can get the hadronic energy
-    i.e. we're going to use truth pids but then use the reco energies... but the truth masses (at least for hadrons)
-    Well... I guess we can use the best match but that may introduce problems for fragmented particles
-    TODO: A possible extension could be to enforce a cut on overlaps
-    Returns
-    -------
-
-    '''
+# def est_hadronic_energy(reco_interaction, truth_interaction):
+#     '''
+#     We're going to fude the reco here a bit to get an upper bound on how well we can get the hadronic energy
+#     i.e. we're going to use truth pids but then use the reco energies... but the truth masses (at least for hadrons)
+#     Well... I guess we can use the best match but that may introduce problems for fragmented particles
+#     TODO: A possible extension could be to enforce a cut on overlaps
+#     Returns
+#     -------
+#
+#     '''
 
 
 
@@ -90,7 +90,10 @@ def get_reco_z(reco_interaction):
         if p.is_primary != True:
             continue
 
-        E = np.sqrt(mass ** 2 + momentum ** 2)
+        if p.pid == 4:
+            E = p.ke
+        else:
+            E = np.sqrt(mass ** 2 + momentum ** 2)
 
         if E > max_had_E:
             max_had_E = E
@@ -118,7 +121,10 @@ def get_truth_z(truth_interaction):
         if p.is_primary != True:
             continue
 
-        E = p.energy_init
+        if p.pid == 4:
+            E = p.ke
+        else:
+            E = p.energy_init
 
         if E > max_E:
             max_E = E
@@ -229,7 +235,7 @@ df = pd.DataFrame({"entry": entry_list,
                    "resolution": resolution})
 
 
-df.to_csv("csv_files/z_resolution_reco_cuts_only.csv", index=False)
+df.to_csv("csv_files/z_resolution_fraction_fix_reco_cuts_only.csv", index=False)
 
 plot_mc_only(
     df,
@@ -238,7 +244,7 @@ plot_mc_only(
     xlabel="z Resolution (reco - truth)",
     title="z resolution",
     resolution=True,
-    outfile="plots/z_resolution_reco_cuts_only.png",
+    outfile="plots/z_resolution_fraction_fix_reco_cuts_only.png",
 )
 
 plot_mc_only(
@@ -246,6 +252,6 @@ plot_mc_only(
     column=["truth_z", "reco_z"],
     bins=np.linspace(0, 5, 50),
     xlabel="z",
-    title="Leading Charged Hadron Energy / Transferred Energy",
-    outfile="plots/z_distribution_reco_cuts_only.png",
+    title="Leading Fraction of transferred Energy",
+    outfile="plots/z_distribution_fraction_fix_reco_cuts_only.png",
 )

@@ -12,6 +12,11 @@ It will also serve as a good place to start some larger alterations now that I'v
 '''
 
 import numpy as np
+import pandas as pd
+
+from SPINE_Reader import load_driver
+from plot_data_mc import plot_mc_only
+from plot_data_mc import plot_2d_hist
 
 # def had_identification(reco_interaction):
 #     '''
@@ -91,7 +96,41 @@ def truth_containment(truth_interaction, charged_only= True):
         return True
 
 
+def get_truth_z(truth_interaction):
+    W = truth_interaction.hadronic_invariant_mass
+    x = truth_interaction.bjorken_x
+    y = truth_interaction.inelasticity
+    energy_transfer = truth_interaction.energy_transfer
 
+    n_hadrons = 0
+
+    max_E = 0.0
+    for p in truth_interaction.particles:
+        if p.shape != 1:
+            continue
+        if p.pid == 2:
+            continue
+        if p.is_primary != True:
+            continue
+
+        if p.pid == 4:
+            E = p.ke
+        else:
+            E = p.energy_init
+
+        if E > max_E:
+            max_E = E
+            id = p.id
+
+
+        n_hadrons +=1
+
+    z = max_E / energy_transfer
+
+    # if n_hadrons == 0:
+    #     return np.nan
+
+    return z
 
 
 '''
@@ -100,11 +139,16 @@ def truth_containment(truth_interaction, charged_only= True):
 
 def get_best_pid(reco_particle, truth_particles):
     matches = np.asarray(reco_particle.match_ids)
+    # print(matches)
     overlaps = np.asarray(reco_particle.match_overlaps)
+    # print(overlaps)
+
+    if overlaps.size == 0:
+        return reco_particle.pid
 
     best_overlap = np.max(overlaps)
 
-    if best_overlap < 0.5:
+    if best_overlap <= 0.5:
         return reco_particle.pid
 
     mask = overlaps == best_overlap
@@ -114,7 +158,20 @@ def get_best_pid(reco_particle, truth_particles):
     if len(best_match) != 1:
         raise ValueError ("There are multiple best matches!?!?")
 
-    best_pid = truth_particles[best_match[0]].pid
+    # print(f"Best match: {best_match}")
+    # print(len(truth_particles))
+
+    #start out with reco in case no match is found
+    best_pid = reco_particle.pid
+
+    #replace with best match
+    for p in truth_particles:
+        if p.id == best_match[0]:
+            best_pid = p.pid
+        else:
+            continue
+
+    # best_pid = truth_particles.id[best_match[0]].pid
 
     if best_pid == -1:
         return reco_particle.pid
@@ -125,27 +182,39 @@ def get_primary(reco_particle, truth_particles):
     matches = np.asarray(reco_particle.match_ids)
     overlaps = np.asarray(reco_particle.match_overlaps)
 
+    if overlaps.size == 0:
+        return reco_particle.is_primary
+
     best_overlap = np.max(overlaps)
+
+    primary = reco_particle.is_primary
     if best_overlap < 0.5:
         return reco_particle.is_primary
     else:
         mask = overlaps == best_overlap
         best_match = matches[mask]
 
-        return truth_particles[best_match[0]].is_primary
+        for p in truth_particles:
+            if p.id == best_match[0]:
+                primary = p.is_primary
+            else:
+                continue
+    return primary
+
+
 
 
 
 def pseudo_reco_est_transferred_energy(reco_int, truth_int):
     e_trans = 0.0
-    particles = reco_int.reco_particles
+    particles = reco_int.particles
 
     #particle masses in MeV
     mpi = 139.57
     mk  = 493.68
 
     for p in particles:
-        pid = get_best_pid(p, truth_int.truth_particles)
+        pid = get_best_pid(p, truth_int.particles)
 
         #skip leptons
         if pid == 1 or pid == 2:
@@ -157,7 +226,7 @@ def pseudo_reco_est_transferred_energy(reco_int, truth_int):
         if p.pid == 4:
             e_trans +=p.ke
         #pions
-        if pid == 4:
+        if pid == 3:
             e_trans += (p.ke + mpi)
         #kaons
         if pid == 5:
@@ -194,10 +263,11 @@ def n_pi_cut(reco_int, truth_int, n):
 
     '''
 
-    reco_particles = reco_int.reco_particles
+    reco_particles = reco_int.particles
     pids = []
     for p in reco_particles:
-        pids.append(get_best_pid(p, truth_int.truth_particles))
+        if p.is_primary == True:
+            pids.append(get_best_pid(p, truth_int.particles))
 
     pids = np.asarray(pids)
     mask = pids == 3
@@ -213,7 +283,7 @@ def has_mu(reco_int, truth_int):
     particles = reco_int.particles
     pids = []
     for p in particles:
-        pids.append(get_best_pid(p, truth_int.truth_particles))
+        pids.append(get_best_pid(p, truth_int.particles))
 
     pids = np.asarray(pids)
     mask = pids == 2
@@ -243,24 +313,98 @@ def get_reco_truth_z(reco_int, truth_int):
 
     max_had_E = 0.0
 
-    particles = reco_int.reco_particles
+    particles = reco_int.particles
     for p in particles:
-        primary = get_primary(p, truth_int.truth_particles)
+        primary = get_primary(p, truth_int.particles)
         if not primary:
             continue
-        pid = get_best_pid(p, truth_int.truth_particles)
-        if pid == 1 or pid == 2:
+        pid = get_best_pid(p, truth_int.particles)
+        if pid == 1 or pid == 2 or pid == -1 or pid == 0:
             continue
         #pions
+
+        #z is the fraction of transferred energy so we don't want to include proton mass in that
         if pid == 3:
             E = mpi + p.ke
         elif pid == 4:
-            E = mprot + p.ke
+            E = p.ke
         elif pid == 5:
-            E = mprot + p.ke
+            E = mk + p.ke
 
         if E > max_had_E:
             max_had_E = E
 
     z = max_had_E / approx_energy_transfer
     return z
+
+
+if __name__ == "__main__":
+    driver = load_driver("/Users/williamtripp/Desktop/DUNE/simulation/MiniRun6.5/SPINE/MiniRun6.5_1E19_RHC.spine.*.MLRECO_SPINE.hdf5")
+
+    entry_list = []
+    recoish_z = []
+    truth_z = []
+    reco_id = []
+    truth_id = []
+    reco_topology = []
+    truth_topology = []
+
+    for entry in range(len(driver)):
+        mc       = driver.process(entry)
+        pairs    = mc["interaction_matches_r2t"]
+        overlaps = mc["interaction_matches_r2t_overlap"]
+
+        # print(entry)
+
+        for i, (reco_int, truth_int) in enumerate(pairs):
+            if overlaps[i] < 0.5:
+                continue
+            if truth_containment(truth_int) == False:
+                continue
+            if has_mu(reco_int, truth_int) == False:
+                continue
+            if reco_int.is_fiducial == False:
+                continue
+            if n_pi_cut(reco_int, truth_int, 2) == False:
+                continue
+
+            entry_list.append(entry)
+            reco_id.append(reco_int.id)
+            truth_id.append(truth_int.id)
+            reco_topology.append(reco_int.topology)
+            truth_topology.append(truth_int.topology)
+
+            recoish_z.append(get_reco_truth_z(reco_int, truth_int))
+            truth_z.append(get_truth_z(truth_int))
+
+            resolution = np.asarray(recoish_z) - np.asarray(truth_z)
+
+            df = pd.DataFrame({"entry": entry_list,
+                   "reco_id": reco_id,
+                   "truth_is": truth_id,
+                   "reco_topology": reco_topology,
+                   "truth_topology": truth_topology,
+                   "recoish_z": recoish_z,
+                   "truth_z": truth_z,
+                   "resolution": resolution})
+
+            df.to_csv("csv_files/recoish_truthis_z_2pi_cut.csv", index=False)
+
+    plot_mc_only(
+                df,
+                column="resolution",
+                bins=np.linspace(-1, 1, 70),
+                xlabel="z Resolution (reco - truth)",
+                title="z resolution",
+                resolution=True,
+                outfile="plots/z_resolution_recoish_truthish_2pi_cut.png",
+            )
+
+    plot_mc_only(
+                df,
+                column=["truth_z", "recoish_z"],
+                bins=np.linspace(0, 1, 50),
+                xlabel="z",
+                title="Leading Fraction of transferred Energy",
+                outfile="plots/z_distribution_recoish_truthish_2pi_cut.png",
+            )
