@@ -315,8 +315,8 @@ def get_reco_truth_z(reco_int, truth_int):
 
     particles = reco_int.particles
     for p in particles:
-        primary = get_primary(p, truth_int.particles)
-        if not primary:
+        primary = p.is_primary #get_primary(p, truth_int.particles)
+        if primary == False:
             continue
         pid = get_best_pid(p, truth_int.particles)
         if pid == 1 or pid == 2 or pid == -1 or pid == 0:
@@ -388,23 +388,24 @@ if __name__ == "__main__":
                    "truth_z": truth_z,
                    "resolution": resolution})
 
-            df.to_csv("csv_files/recoish_truthis_z_2pi_cut.csv", index=False)
+    df.to_csv("csv_files/recoish_truthis_z_reco_primary_2pi.csv", index=False)
 
     plot_mc_only(
                 df,
                 column="resolution",
-                bins=np.linspace(-1, 1, 70),
+                bins=np.linspace(-1, 1, 35
+                                 ),
                 xlabel="z Resolution (reco - truth)",
                 title="z resolution",
                 resolution=True,
-                outfile="plots/z_resolution_recoish_truthish_2pi_cut.png",
+                outfile="plots/z_resolution_recoish_reco_primary_2pi.png",
             )
 
     plot_mc_only(
                 df,
                 column=["truth_z", "recoish_z"],
-                bins=np.linspace(0, 1, 50),
+                bins=np.linspace(0, 1, 20),
                 xlabel="z",
                 title="Leading Fraction of transferred Energy",
-                outfile="plots/z_distribution_recoish_truthish_2pi_cut.png",
+                outfile="plots/z_distribution_recoish_reco_primary_2pi.png",
             )
